@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>코스트코 이번 주 할인</title>
+<meta name="theme-color" content="#0b3d91">
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #16181d; --muted: #6b7280; --line: #e5e7eb;
+    --brand: #0b3d91; --accent: #e31837; --new: #0a7d4f; --chip: #eef1f6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1115; --card: #181b21; --text: #eceef2; --muted: #9aa1ad; --line: #2a2f38;
+            --brand: #7aa7ff; --accent: #ff5a6e; --new: #3ccf8e; --chip: #232832; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line);
+           padding: calc(env(safe-area-inset-top) + 12px) 16px 10px; }
+  h1 { font-size: 19px; margin: 0; }
+  .meta { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  .controls { display: flex; gap: 8px; margin-top: 10px; }
+  .controls input, .controls select {
+    font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--card); color: var(--text); min-width: 0; }
+  .controls input { flex: 1; }
+  .tabs { display: flex; gap: 6px; overflow-x: auto; margin: 10px -16px 0; padding: 0 16px 2px; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: none; border: 0; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13.5px;
+         background: var(--chip); color: var(--text); cursor: pointer; white-space: nowrap; }
+  .tab.on { background: var(--brand); color: #fff; }
+  .tab small { opacity: .7; margin-left: 3px; }
+  .filters { display: flex; gap: 14px; margin-top: 8px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+  .filters label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+  main { padding: 12px 16px 40px; max-width: 1100px; margin: 0 auto; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; }
+  a.card { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line);
+           border-radius: 14px; overflow: hidden; color: inherit; text-decoration: none; }
+  .thumb { position: relative; aspect-ratio: 1; background: #fff; }
+  .thumb img { width: 100%; height: 100%; object-fit: contain; }
+  .badge { position: absolute; top: 8px; left: 8px; background: var(--accent); color: #fff;
+           font-weight: 700; font-size: 13px; padding: 2px 7px; border-radius: 6px; }
+  .badge.new { left: auto; right: 8px; background: var(--new); }
+  .body { padding: 9px 10px 11px; display: flex; flex-direction: column; gap: 3px; flex: 1; }
+  .name { font-size: 13.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .price { font-weight: 700; font-size: 16px; margin-top: auto; }
+  .base { color: var(--muted); text-decoration: line-through; font-size: 12.5px; font-weight: 400; margin-left: 4px; }
+  .off { color: var(--accent); font-size: 12.5px; }
+  .end { color: var(--muted); font-size: 12px; }
+  .end.soon { color: var(--accent); font-weight: 600; }
+  .empty { text-align: center; color: var(--muted); padding: 60px 0; }
+  footer { text-align: center; color: var(--muted); font-size: 12px; padding: 0 16px 30px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>코스트코 이번 주 할인</h1>
+  <div class="meta" id="meta">불러오는 중…</div>
+  <div class="controls">
+    <input id="q" type="search" placeholder="상품 검색" autocomplete="off">
+    <select id="sort" aria-label="정렬">
+      <option value="pct">할인율순</option>
+      <option value="discount">할인액순</option>
+      <option value="price">낮은가격순</option>
+      <option value="end">종료임박순</option>
+      <option value="reviews">리뷰많은순</option>
+    </select>
+  </div>
+  <nav class="tabs" id="tabs"></nav>
+  <div class="filters">
+    <label><input type="checkbox" id="onlyNew"> 신규만</label>
+    <label><input type="checkbox" id="soon"> 3일 내 종료</label>
+    <label><input type="checkbox" id="cheap"> 10만원 이하</label>
+  </div>
+</header>
+<main>
+  <div class="grid" id="grid"></div>
+  <div class="empty" id="empty" hidden>조건에 맞는 상품이 없어요.</div>
+</main>
+<footer>코스트코 코리아 온라인몰 '스페셜 할인' 기준 · 매장 할인과 다를 수 있음 · 가격은 실제 페이지에서 확인하세요</footer>
+
+<script>
+const $ = s => document.querySelector(s);
+const won = n => n == null ? '' : n.toLocaleString('ko-KR') + '원';
+const state = { cat: '전체', q: '', sort: 'pct', onlyNew: false, soon: false, cheap: false };
+let data = { items: [], categories: [] };
+
+try { Object.assign(state, JSON.parse(localStorage.getItem('costco-deals') || '{}'), { q: '' }); } catch (e) {}
+const save = () => { try { localStorage.setItem('costco-deals', JSON.stringify(state)); } catch (e) {} };
+
+function endInfo(iso) {
+  if (!iso) return { text: '', days: Infinity };
+  const end = new Date(iso);
+  const ymd = d => new Date(d.toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }) + 'T00:00:00Z');
+  const days = Math.round((ymd(end) - ymd(new Date())) / 86400000);
+  const md = end.toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric', weekday: 'short', timeZone: 'Asia/Seoul' });
+  return { text: days <= 0 ? '오늘 종료' : `${md}까지 · D-${days}`, days };
+}
+
+function filtered() {
+  const q = state.q.trim().toLowerCase();
+  let list = data.items.filter(i =>
+    (state.cat === '전체' || i.category === state.cat) &&
+    (!q || (i.name || '').toLowerCase().includes(q) || (i.en || '').toLowerCase().includes(q) || (i.sub || '').toLowerCase().includes(q)) &&
+    (!state.onlyNew || i.isNew) &&
+    (!state.soon || endInfo(i.end).days <= 3) &&
+    (!state.cheap || (i.price || 0) <= 100000));
+  const by = {
+    pct: (a, b) => b.pct - a.pct || b.discount - a.discount,
+    discount: (a, b) => b.discount - a.discount,
+    price: (a, b) => (a.price || 0) - (b.price || 0),
+    end: (a, b) => new Date(a.end || 8e15) - new Date(b.end || 8e15),
+    reviews: (a, b) => (b.reviews || 0) - (a.reviews || 0),
+  }[state.sort];
+  return list.sort(by);
+}
+
+function renderTabs() {
+  const counts = { '전체': data.items.length };
+  data.items.forEach(i => counts[i.category] = (counts[i.category] || 0) + 1);
+  const cats = ['전체', ...data.categories.filter(c => counts[c])];
+  if (!cats.includes(state.cat)) state.cat = '전체';
+  $('#tabs').innerHTML = cats.map(c =>
+    `<button class="tab${c === state.cat ? ' on' : ''}" data-cat="${c}">${c}<small>${counts[c]}</small></button>`).join('');
+}
+
+function esc(s) { return (s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+function render() {
+  renderTabs();
+  const list = filtered();
+  $('#empty').hidden = list.length > 0;
+  $('#grid').innerHTML = list.map(i => {
+    const e = endInfo(i.end);
+    return `<a class="card" href="${esc(i.url)}" target="_blank" rel="noopener">
+      <div class="thumb">
+        ${i.img ? `<img loading="lazy" src="${esc(i.img)}" alt="">` : ''}
+        ${i.pct ? `<span class="badge">${i.pct}%</span>` : ''}
+        ${i.isNew ? `<span class="badge new">NEW</span>` : ''}
+      </div>
+      <div class="body">
+        <div class="name">${esc(i.name)}</div>
+        <div class="off">${i.discount ? won(i.discount) + ' 할인' : ''}</div>
+        <div class="price">${won(i.price)}${i.discount ? `<span class="base">${won(i.base)}</span>` : ''}</div>
+        <div class="end${e.days <= 2 ? ' soon' : ''}">${e.text}</div>
+      </div></a>`;
+  }).join('');
+  save();
+}
+
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (b) { state.cat = b.dataset.cat; render(); } });
+$('#q').addEventListener('input', e => { state.q = e.target.value; render(); });
+$('#sort').addEventListener('change', e => { state.sort = e.target.value; render(); });
+['onlyNew', 'soon', 'cheap'].forEach(k => $('#' + k).addEventListener('change', e => { state[k] = e.target.checked; render(); }));
+
+fetch('data.json', { cache: 'no-store' }).then(r => r.json()).then(d => {
+  data = d;
+  const newCount = d.items.filter(i => i.isNew).length;
+  $('#meta').textContent = `${d.count.toLocaleString()}개 · ${d.updatedAt.replace('T', ' ').slice(0, 16)} 업데이트` + (newCount ? ` · 신규 ${newCount}개` : '');
+  $('#sort').value = state.sort;
+  ['onlyNew', 'soon', 'cheap'].forEach(k => $('#' + k).checked = !!state[k]);
+  render();
+}).catch(() => { $('#meta').textContent = '데이터를 불러오지 못했어요.'; });
+</script>
+</body>
+</html>
